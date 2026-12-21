@@ -1,26 +1,24 @@
 name: Publish container image
 
-# Triggers on semver tag push (vX.Y.Z, optionally with -beta./-rc. suffix). The
-# tag drives both the version label and the published image tag. We push a
-# multi-arch manifest list so a single tag (e.g. `:0.1.0` or `:latest`) resolves
-# to the right arch on the puller's host. amd64 builds natively, arm64 under
-# QEMU (fine — the slow part is npm/tsc, which is arch-independent).
+# Builds the tag it runs on and pushes it as a multi-arch manifest list, so a
+# single tag (e.g. `:1.0.0` or `:latest`) resolves to the right arch on the
+# puller's host. amd64 builds natively, arm64 under QEMU (fine: the slow part is
+# npm/tsc, which is arch-independent).
 #
-# Tag glob is intentionally tight so stray tags like `vendor-fix` or `vnext`
-# don't trigger a publish. Prerelease suffixes still match (leading digits only).
+# release-please dispatches this at the tag it created (a tag pushed with
+# GITHUB_TOKEN starts no workflow); a tag pushed by hand, such as a -beta.N
+# pre-release, starts it directly. The tag glob is tight so stray tags like
+# `vendor-fix` or `vnext` don't trigger a publish.
 
 on:
   push:
     tags: ["v[0-9]*.[0-9]*.[0-9]*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Image tag to publish (e.g. 0.1.0). For dispatch runs only."
-        required: true
-        type: string
 
 jobs:
   publish:
+    # A dispatch on a ref that is not a release tag publishes nothing.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -31,11 +29,7 @@ jobs:
     steps:
       - name: Validate tag is semver
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="${{ github.event.inputs.tag }}"
-          fi
+          VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Version '${VERSION}' is not valid semver X.Y.Z[-prerelease][+build]"
             exit 1
@@ -46,11 +40,7 @@ jobs:
       - name: Resolve version + tags
         id: version
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="${{ github.event.inputs.tag }}"
-          fi
+          VERSION="${GITHUB_REF_NAME#v}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
@@ -86,6 +76,7 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
           provenance: false
 
+  # release-please creates its own Release; only a hand-pushed tag needs one.
   release:
     needs: publish
     if: github.event_name == 'push'
