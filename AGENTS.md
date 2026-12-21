@@ -95,9 +95,14 @@ signalk-container drift-recreate churn) · `POST /api/login` (202) ·
   `podman run --userns=keep-id -e DATA_DIR=… -v <host>:/signalk-data:Z -p
   127.0.0.1:3020:3020 …`. The image HEALTHCHECK is honoured only under Docker
   (OCI/podman ignores it — harmless; the plugin polls /api/health itself).
-- Release: push a `vX.Y.Z` tag → `publish.yml` builds the amd64+arm64 manifest
-  and pushes `ghcr.io/dirkwa/signalk-tailscale-server:X.Y.Z` (+ `:latest` for
-  stable) and cuts a GitHub Release. Keep the tag == `package.json` version.
+- Releases are release-please: never bump `package.json`'s version by hand.
+  Squash-merge PRs with a Conventional Commit title (`feat` → minor, `fix` /
+  `perf` / `revert` / `build(deps)` → patch, `!` → major); release-please keeps
+  a `chore: release X.Y.Z` PR open, and merging it tags `vX.Y.Z`, creates the
+  GitHub Release and dispatches `publish.yml`, which builds the amd64+arm64
+  manifest and pushes `ghcr.io/dirkwa/signalk-tailscale-server:X.Y.Z` (+
+  `:latest` for stable). `label-by-title.yml` labels each PR from its title for
+  the notes (`.github/release.yml`). A `-beta.N` tag is still pushed by hand.
 
 ## Gotchas verified on real hardware (rootless podman/pasta)
 
